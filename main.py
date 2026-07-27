@@ -9,10 +9,16 @@ url = input("")
 if valida_url(url) == False:
     print("URL invalida")
 else:
-    print("valido")
+    dados = utils.infos(url)
+    print(dados)  # chama funcao e mostra pro usuario metadados do video
 
-# chama funcao pra mostrar pro usuario metadados do video
 # usuario escolhe qualidade
-# usuario escolhe diretorio pra onde vai o video
-# chama a funcao pra baixar o video
+ytl_opts = {
+    "format": input("Digite o ID de acordo com sua opcao de download \n")),
+"outtmpl": input("Cole aqui a localizacao do video: \n"),
+}
+
+# chama a funcao pra baixar o video com os parametros do dic
+utils.baixar_videos(url, ytl_opts)
+
 # progresso(inicou, mudou, terminou, erro)

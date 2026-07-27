@@ -111,5 +111,15 @@ def infos(url):
 
 dados = infos(url)
 print(dados)
+
+
 # funcoes pra baixar os videos
 # def baixar_video(url):
+def baixar_videos(url, ydl_opts):
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            ydl.download([url])
+
+        print("Download concluído com sucesso!")
+    except Exception as erro:
+        print(f"erro ao baixar o vídeo: {erro}")
