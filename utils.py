@@ -1,21 +1,22 @@
+import os
 import time
+import subprocess
 import yt_dlp
 from tabulate import tabulate
+from urllib.parse import urlparse
 
 ydl = yt_dlp.YoutubeDL()
 
 
-# validar url
 def validar_url(url):
-    # valida se e uma url
-    validar = url.startswith("https://")
-    if not validar:
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https"):
+            return False
+        netloc = parsed.netloc.replace("www.", "")
+        return netloc in ("youtube.com", "youtu.be")
+    except Exception:
         return False
-    else:  # verifica se e do youtube
-        # limpar o https da url
-        url_limpa = url.replace("https://", "").replace("http://", "").strip()
-        # verifica o dominio
-        return url_limpa.startswith(("youtube.com", "youtu.be", "www.youtube.com", "www.youtu.be"))
 
 
 def infos(url):
@@ -58,13 +59,14 @@ def infos(url):
             filesize = f.get("filesize") or f.get("filesize_approx")
             size_mb = f"{filesize / (1024 * 1024):.1f} MB" if filesize else "N/A"
 
-            # Define se é Vídeo+Áudio, Apenas Vídeo ou Apenas Áudio
             if vcodec != "none" and acodec != "none":
                 tipo = "Vídeo + Áudio"
             elif vcodec != "none":
                 tipo = "Apenas Vídeo"
-            else:
+            elif acodec != "none":
                 tipo = "Apenas Áudio"
+            else:
+                continue
 
             # Adiciona à lista de formatos estruturados
             formatos_filtrados.append(
@@ -95,19 +97,9 @@ def infos(url):
         headers = ["ID Formato", "Extensão", "Resolução", "Tipo", "Tamanho"]
         print(tabulate(tabela_formatos, headers=headers, tablefmt="fancy_grid"))
 
-        # Retorna o dicionário caso precise usar as URLs ou IDs via código
-        """return {
-            "titulo": titulo,
-            "canal": canal,
-            "duracao": duracao_formatada,
-            "thumbnail": thumbnail,
-            "resolucao_maxima": max_res,
-            "formatos": formatos_filtrados,
-        }"""
+        return formatos_filtrados
 
 
-# funcoes pra baixar os videos
-# def baixar_video(url):
 def baixar_videos(url, ydl_opts):
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -116,3 +108,44 @@ def baixar_videos(url, ydl_opts):
         print("Download concluído com sucesso!")
     except Exception as erro:
         print(f"erro ao baixar o vídeo: {erro}")
+
+
+def verificar_ffmpeg():
+    try:
+        subprocess.run(
+            ["ffmpeg", "-version"],
+            capture_output=True,
+            check=True,
+        )
+        return True
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return False
+
+
+def baixar_arquivo(url, ydl_opts):
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        info = ydl.extract_info(url, download=True)
+        caminho = ydl.prepare_filename(info)
+        return caminho
+
+
+def merge_ffmpeg(video_path, audio_path, output_path):
+    cmd = [
+        "ffmpeg",
+        "-i", video_path,
+        "-i", audio_path,
+        "-c:v", "copy",
+        "-c:a", "aac",
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-shortest",
+        "-y",
+        output_path,
+    ]
+    subprocess.run(cmd, check=True, capture_output=True, text=True)
+
+
+def limpar_temporarios(*paths):
+    for p in paths:
+        if p and os.path.exists(p):
+            os.remove(p)
