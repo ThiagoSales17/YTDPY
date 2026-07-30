@@ -62,9 +62,16 @@ if opcao == "2":
 
     print("\nBaixando vídeo...")
     path_video = utils.baixar_arquivo(url, opts_video)
+    if not path_video:
+        print("Falha ao baixar vídeo. Abortando.")
+        exit()
 
     print("Baixando áudio...")
     path_audio = utils.baixar_arquivo(url, opts_audio)
+    if not path_audio:
+        print("Falha ao baixar áudio. Limpando arquivos temporários...")
+        utils.limpar_temporarios(path_video)
+        exit()
 
     nome_final = path_video.rsplit(".", 1)[0] + "_final.mp4"
     print("Mesclando com FFmpeg...")

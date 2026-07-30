@@ -26,78 +26,83 @@ def infos(url):
         "no_warnings": True,
     }
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=False)
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as e:
+        print(f"Erro ao obter informações do vídeo: {e}")
+        return []
 
-        # Metadados Básicos
-        titulo = info.get("title", "N/A")
-        canal = info.get("uploader") or info.get("channel", "N/A")
-        thumbnail = info.get("thumbnail", "N/A")
+    # Metadados Básicos
+    titulo = info.get("title", "N/A")
+    canal = info.get("uploader") or info.get("channel", "N/A")
+    thumbnail = info.get("thumbnail", "N/A")
 
-        width = info.get("width")
-        height = info.get("height")
-        max_res = f"{width}x{height}" if width and height else "N/A"
+    width = info.get("width")
+    height = info.get("height")
+    max_res = f"{width}x{height}" if width and height else "N/A"
 
-        # Converte duração em segundos para formato HH:MM:SS ou MM:SS
-        duracao_seg = info.get("duration", 0)
-        duracao_formatada = time.strftime("%H:%M:%S", time.gmtime(duracao_seg))
-        if duracao_formatada.startswith("00:"):
-            duracao_formatada = duracao_formatada[3:]
+    # Converte duração em segundos para formato HH:MM:SS ou MM:SS
+    duracao_seg = info.get("duration", 0)
+    duracao_formatada = time.strftime("%H:%M:%S", time.gmtime(duracao_seg))
+    if duracao_formatada.startswith("00:"):
+        duracao_formatada = duracao_formatada[3:]
 
-        # Filtragem e montagem da tabela de formatos
-        tabela_formatos = []
-        formatos_filtrados = []
+    # Filtragem e montagem da tabela de formatos
+    tabela_formatos = []
+    formatos_filtrados = []
 
-        for f in info.get("formats", []):
-            format_id = f.get("format_id")
-            ext = f.get("ext")
-            res = f.get("resolution") or f"{f.get('height')}p"
-            vcodec = f.get("vcodec")
-            acodec = f.get("acodec")
+    for f in info.get("formats", []):
+        format_id = f.get("format_id")
+        ext = f.get("ext")
+        fmt_height = f.get("height")
+        res = f.get("resolution") or (f"{fmt_height}p" if fmt_height else "N/A")
+        vcodec = f.get("vcodec")
+        acodec = f.get("acodec")
 
-            # Calcula o tamanho aproximado em MB
-            filesize = f.get("filesize") or f.get("filesize_approx")
-            size_mb = f"{filesize / (1024 * 1024):.1f} MB" if filesize else "N/A"
+        # Calcula o tamanho aproximado em MB
+        filesize = f.get("filesize") or f.get("filesize_approx")
+        size_mb = f"{filesize / (1024 * 1024):.1f} MB" if filesize else "N/A"
 
-            if vcodec != "none" and acodec != "none":
-                tipo = "Vídeo + Áudio"
-            elif vcodec != "none":
-                tipo = "Apenas Vídeo"
-            elif acodec != "none":
-                tipo = "Apenas Áudio"
-            else:
-                continue
+        if vcodec != "none" and acodec != "none":
+            tipo = "Vídeo + Áudio"
+        elif vcodec != "none":
+            tipo = "Apenas Vídeo"
+        elif acodec != "none":
+            tipo = "Apenas Áudio"
+        else:
+            continue
 
-            # Adiciona à lista de formatos estruturados
-            formatos_filtrados.append(
-                {
-                    "format_id": format_id,
-                    "ext": ext,
-                    "resolution": res,
-                    "type": tipo,
-                    "size": size_mb,
-                    "url": f.get("url"),
-                }
-            )
+        # Adiciona à lista de formatos estruturados
+        formatos_filtrados.append(
+            {
+                "format_id": format_id,
+                "ext": ext,
+                "resolution": res,
+                "type": tipo,
+                "size": size_mb,
+                "url": f.get("url"),
+            }
+        )
 
-            # Adiciona a linha formatada para a tabela no terminal
-            tabela_formatos.append([format_id, ext, res, tipo, size_mb])
+        # Adiciona a linha formatada para a tabela no terminal
+        tabela_formatos.append([format_id, ext, res, tipo, size_mb])
 
-        # Exibição dos Metadados
-        print("=" * 60)
-        print(f"TÍTULO:      {titulo}")
-        print(f"CANAL:       {canal}")
-        print(f"DURAÇÃO:     {duracao_formatada}")
-        print(f"RES. MÁXIMA: {max_res}")
-        print(f"THUMBNAIL:   {thumbnail}")
-        print("=" * 60)
+    # Exibição dos Metadados
+    print("=" * 60)
+    print(f"TÍTULO:      {titulo}")
+    print(f"CANAL:       {canal}")
+    print(f"DURAÇÃO:     {duracao_formatada}")
+    print(f"RES. MÁXIMA: {max_res}")
+    print(f"THUMBNAIL:   {thumbnail}")
+    print("=" * 60)
 
-        # Exibição da Tabela de Qualidades
-        print("\n QUALIDADES E FORMATOS DISPONÍVEIS:")
-        headers = ["ID Formato", "Extensão", "Resolução", "Tipo", "Tamanho"]
-        print(tabulate(tabela_formatos, headers=headers, tablefmt="fancy_grid"))
+    # Exibição da Tabela de Qualidades
+    print("\n QUALIDADES E FORMATOS DISPONÍVEIS:")
+    headers = ["ID Formato", "Extensão", "Resolução", "Tipo", "Tamanho"]
+    print(tabulate(tabela_formatos, headers=headers, tablefmt="fancy_grid"))
 
-        return formatos_filtrados
+    return formatos_filtrados
 
 
 def baixar_videos(url, ydl_opts):
@@ -123,10 +128,13 @@ def verificar_ffmpeg():
 
 
 def baixar_arquivo(url, ydl_opts):
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        caminho = ydl.prepare_filename(info)
-        return caminho
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            return ydl.prepare_filename(info)
+    except Exception as e:
+        print(f"Erro ao baixar arquivo: {e}")
+        return None
 
 
 def merge_ffmpeg(video_path, audio_path, output_path):
