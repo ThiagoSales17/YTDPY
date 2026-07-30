@@ -15,10 +15,7 @@ def validar_url(url):
         # limpar o https da url
         url_limpa = url.replace("https://", "").replace("http://", "").strip()
         # verifica o dominio
-        return url_limpa.startswith(("youtube.com", "youtu.be"))
-
-
-url = "https://youtu.be/dQw4w9WgXcQ?si=ZJ3gvH2lAGIAdYLi"
+        return url_limpa.startswith(("youtube.com", "youtu.be", "www.youtube.com", "www.youtu.be"))
 
 
 def infos(url):
@@ -107,10 +104,6 @@ def infos(url):
             "resolucao_maxima": max_res,
             "formatos": formatos_filtrados,
         }"""
-
-
-dados = infos(url)
-print(dados)
 
 
 # funcoes pra baixar os videos
