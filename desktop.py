@@ -22,7 +22,7 @@ SIDE = "#222c24"
 SIDE_TEXT = "#f5f1e7"
 SIDE_MUTED = "#bdc9b7"
 ACCENT = "#d5ed9b"
-AUTO = "Melhor qualidade disponível"
+AUTO = "Melhor disponível"
 VIDEO_AUDIO = "Vídeo + áudio"
 VIDEO_ONLY = "Só vídeo"
 AUDIO_ONLY = "Só áudio"
@@ -303,7 +303,12 @@ class Desktop:
 
     @staticmethod
     def describe(fmt):
-        return f'{fmt["format_id"]} · {fmt["ext"]} · {fmt["resolution"]} · {fmt["type"]} · {fmt["size"]}'
+        if fmt["type"] == "Apenas Áudio":
+            parts = [fmt["ext"].upper(), fmt["size"]]
+        else:
+            track = "com áudio" if fmt["type"] == VIDEO_AUDIO else "sem áudio"
+            parts = [fmt["resolution"], fmt["ext"].upper(), track, fmt["size"]]
+        return " · ".join(part for part in parts if part != "N/A") + f'  #{fmt["format_id"]}'
 
     def download(self):
         folder = Path(self.folder.get().strip()).expanduser()
