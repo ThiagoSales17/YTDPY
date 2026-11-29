@@ -2,6 +2,7 @@ import re
 import shutil
 import sys
 import tkinter as tk
+import tkinter.font as tkfont
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Thread
@@ -12,11 +13,15 @@ from yt_dlp import YoutubeDL
 from utils import consultar_video, validar_url
 
 
-BG = "#12191d"
-FIELD = "#222e34"
-TEXT = "#f1f5ee"
-MUTED = "#b0c2c2"
-ACCENT = "#b9ed90"
+BG = "#f5f1e7"
+FIELD = "#fffdf6"
+BORDER = "#cdc8b9"
+TEXT = "#202820"
+MUTED = "#5a6254"
+SIDE = "#222c24"
+SIDE_TEXT = "#f5f1e7"
+SIDE_MUTED = "#bdc9b7"
+ACCENT = "#d5ed9b"
 AUTO = "Melhor qualidade disponível"
 VIDEO_AUDIO = "Vídeo + áudio"
 VIDEO_ONLY = "Só vídeo"
@@ -39,69 +44,114 @@ class Desktop:
         self.status = tk.StringVar(value="Cole um link do YouTube para começar.")
 
         root.title("YTDPY · YouTube Downloader")
-        root.geometry("760x620")
-        root.minsize(650, 600)
+        root.geometry("920x565")
+        root.minsize(770, 535)
         root.configure(bg=BG)
-        style = ttk.Style(root)
-        style.theme_use("clam")
-        style.configure(".", background=BG, foreground=TEXT, font=("TkDefaultFont", 11))
-        style.configure("TButton", padding=(14, 9), background=FIELD, borderwidth=0)
-        style.map("TButton", background=[("active", "#304047")])
-        style.configure("Accent.TButton", background=ACCENT, foreground=BG)
-        style.map("Accent.TButton", background=[("disabled", FIELD), ("active", "#d5f6bb")],
-                  foreground=[("disabled", MUTED)])
-        style.configure("TCombobox", padding=6)
-        style.map("TCombobox", fieldbackground=[("readonly", FIELD)],
-                  foreground=[("readonly", TEXT)])
-        style.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=FIELD)
+        root.columnconfigure(1, weight=1)
+        root.rowconfigure(0, weight=1)
+        self.configure_style()
 
-        panel = ttk.Frame(root, padding=(32, 24))
-        panel.pack(fill="both", expand=True)
-        panel.columnconfigure(0, weight=1)
-        panel.columnconfigure(1, weight=1)
-        ttk.Label(panel, text="YTDPY", foreground=ACCENT,
-                  font=("TkFixedFont", 12, "bold")).grid(row=0, columnspan=2, sticky="w")
-        ttk.Label(panel, text="Baixar do YouTube", font=("TkHeadingFont", 25, "bold")
-                  ).grid(row=1, columnspan=2, sticky="w", pady=(4, 18))
+        sidebar = ttk.Frame(root, style="Side.TFrame", padding=(26, 30), width=260)
+        sidebar.grid(row=0, column=0, sticky="ns")
+        sidebar.grid_propagate(False)
+        sidebar.columnconfigure(0, weight=1)
+        sidebar.rowconfigure(4, weight=1)
+        ttk.Label(sidebar, text="YTDPY", style="Brand.TLabel").grid(row=0, sticky="w")
+        ttk.Separator(sidebar, style="Side.TSeparator").grid(row=1, sticky="ew", pady=(26, 23))
+        ttk.Label(sidebar, text="Vídeo selecionado", style="SideMuted.TLabel").grid(row=2, sticky="w")
+        ttk.Label(sidebar, textvariable=self.title, style="Media.TLabel", wraplength=208
+                  ).grid(row=3, sticky="ew", pady=(8, 0))
+        ttk.Label(sidebar, text="Status", style="SideMuted.TLabel").grid(row=5, sticky="w")
+        self.progress = ttk.Progressbar(sidebar)
+        self.progress.grid(row=6, sticky="ew", pady=(9, 10))
+        ttk.Label(sidebar, textvariable=self.status, style="Side.TLabel", wraplength=208
+                  ).grid(row=7, sticky="ew")
 
-        self.label(panel, "Link do vídeo", 2)
-        self.url_entry, self.load_button = self.entry_row(panel, self.url, "Buscar", self.load, 3)
+        panel = ttk.Frame(root, padding=(30, 28))
+        panel.grid(row=0, column=1, sticky="nsew")
+        panel.columnconfigure(0, weight=1, uniform="formats")
+        panel.columnconfigure(1, weight=1, uniform="formats")
+        panel.rowconfigure(9, weight=1)
+        ttk.Label(panel, text="Baixar do YouTube", style="Title.TLabel"
+                  ).grid(row=0, columnspan=2, sticky="w", pady=(0, 19))
+
+        self.label(panel, "Link do vídeo", 1)
+        self.url_entry, self.load_button = self.entry_row(panel, self.url, "Buscar", self.load, 2)
         self.url_entry.bind("<Return>", lambda _event: self.load())
-        self.url.trace_add("write", lambda *_args: self.refresh_controls())
-        title = ttk.Label(panel, textvariable=self.title, font=("TkHeadingFont", 12, "bold"),
-                          wraplength=540)
-        title.grid(row=4, columnspan=2, sticky="ew", pady=(15, 15))
-        title.bind("<Configure>", lambda event: title.configure(wraplength=event.width))
-        self.label(panel, "Tipo de download", 5)
-        self.mode = ttk.Combobox(panel, state="readonly", values=[VIDEO_AUDIO, VIDEO_ONLY, AUDIO_ONLY])
-        self.mode.current(0)
-        self.mode.grid(row=6, columnspan=2, sticky="ew", pady=(0, 12))
-        self.mode.bind("<<ComboboxSelected>>", lambda _event: self.update_formats())
 
-        self.label(panel, "Qualidade / formato", 7)
-        self.label(panel, "Faixa de áudio", 7, 1)
-        self.video = ttk.Combobox(panel, state="disabled", values=[AUTO])
-        self.audio = ttk.Combobox(panel, state="disabled", values=[AUTO])
+        self.label(panel, "Tipo de download", 3, top=18)
+        self.mode = tk.StringVar(value=VIDEO_AUDIO)
+        modes = ttk.Frame(panel)
+        modes.grid(row=4, columnspan=2, sticky="ew")
+        self.mode_buttons = []
+        for column, mode in enumerate((VIDEO_AUDIO, VIDEO_ONLY, AUDIO_ONLY)):
+            modes.columnconfigure(column, weight=1, uniform="mode")
+            button = ttk.Radiobutton(modes, text=mode, value=mode, variable=self.mode,
+                                     style="Mode.TRadiobutton", command=self.update_formats)
+            button.grid(row=0, column=column, sticky="ew", padx=(0, 4) if column < 2 else 0)
+            self.mode_buttons.append(button)
+
+        self.label(panel, "Qualidade / formato", 5, top=16)
+        self.label(panel, "Faixa de áudio", 5, 1, top=16)
+        self.video = ttk.Combobox(panel, state="disabled", values=[AUTO], width=18)
+        self.audio = ttk.Combobox(panel, state="disabled", values=[AUTO], width=18)
         self.video.current(0)
         self.audio.current(0)
-        self.video.grid(row=8, column=0, sticky="ew", padx=(0, 8))
-        self.audio.grid(row=8, column=1, sticky="ew")
+        self.video.grid(row=6, column=0, sticky="ew", padx=(0, 8))
+        self.audio.grid(row=6, column=1, sticky="ew")
         self.video.bind("<<ComboboxSelected>>", lambda _event: self.refresh_controls())
 
-        self.label(panel, "Salvar em", 9, top=16)
+        self.label(panel, "Salvar em", 7, top=17)
         self.folder_entry, self.folder_button = self.entry_row(
-            panel, self.folder, "Escolher pasta", self.choose_folder, 10
+            panel, self.folder, "Escolher pasta", self.choose_folder, 8
         )
-        self.progress = ttk.Progressbar(panel)
-        self.progress.grid(row=11, columnspan=2, sticky="ew", pady=(18, 8))
-        ttk.Label(panel, textvariable=self.status, foreground=MUTED, wraplength=400
-                  ).grid(row=12, column=0, sticky="w")
+        ttk.Separator(panel).grid(row=10, columnspan=2, sticky="ew", pady=(16, 13))
         self.download_button = ttk.Button(panel, text="Baixar", style="Accent.TButton",
                                           command=self.download, state="disabled")
-        self.download_button.grid(row=12, column=1, sticky="e")
+        self.download_button.grid(row=11, columnspan=2, sticky="e")
+        self.url.trace_add("write", lambda *_args: self.refresh_controls())
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.url_entry.focus_set()
         root.after(80, self.poll)
+
+    def configure_style(self):
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        body = tkfont.nametofont("TkDefaultFont").copy()
+        body.configure(size=11)
+        self.fonts = [body]
+        families = set(tkfont.families(self.root))
+        serif = next((family for family in ("Georgia", "Liberation Serif", "DejaVu Serif")
+                      if family in families), "TkDefaultFont")
+        headline = tkfont.Font(family=serif, size=30)
+        media = tkfont.Font(family=serif, size=19)
+        self.fonts.extend((headline, media))
+        style.configure(".", background=BG, foreground=TEXT, font=body)
+        style.configure("Title.TLabel", font=headline)
+        style.configure("Side.TFrame", background=SIDE)
+        style.configure("Side.TLabel", background=SIDE, foreground=SIDE_TEXT)
+        style.configure("SideMuted.TLabel", background=SIDE, foreground=SIDE_MUTED)
+        style.configure("Media.TLabel", background=SIDE, foreground=SIDE_TEXT, font=media)
+        style.configure("Brand.TLabel", background=SIDE, foreground=ACCENT, font="TkFixedFont")
+        style.configure("Side.TSeparator", background="#526052")
+        style.configure("TSeparator", background=BORDER)
+        style.configure("TButton", padding=(14, 8), background=FIELD, bordercolor=BORDER)
+        style.map("TButton", background=[("active", "#e7ebd8")],
+                  bordercolor=[("focus", "#577037")])
+        style.configure("Accent.TButton", background=ACCENT, foreground=TEXT, padding=(25, 9))
+        style.map("Accent.TButton", background=[("disabled", "#e4e3d9"), ("active", "#c6e683")],
+                  foreground=[("disabled", MUTED)])
+        style.configure("Mode.TRadiobutton", background=FIELD, padding=(8, 9))
+        style.map("Mode.TRadiobutton", background=[
+            ("disabled", "#ece9df"), ("selected", ACCENT), ("active", "#e7ebd8")
+        ])
+        style.configure("TCombobox", padding=6, bordercolor=BORDER,
+                        arrowcolor=TEXT, background=FIELD)
+        style.map("TCombobox", fieldbackground=[("disabled", "#ece9df"), ("readonly", FIELD)],
+                  foreground=[("disabled", MUTED), ("readonly", TEXT)],
+                  bordercolor=[("focus", "#577037")])
+        style.configure("Horizontal.TProgressbar", background=ACCENT,
+                        troughcolor="#435044", bordercolor=SIDE, thickness=7)
 
     def label(self, panel, text, row, column=0, top=0):
         ttk.Label(panel, text=text, foreground=MUTED).grid(
@@ -111,10 +161,11 @@ class Desktop:
     def entry_row(self, panel, variable, text, command, row):
         frame = ttk.Frame(panel)
         frame.grid(row=row, columnspan=2, sticky="ew")
-        entry = tk.Entry(frame, textvariable=variable, bg=FIELD, fg=TEXT,
-                         insertbackground=TEXT, disabledbackground=FIELD,
-                         disabledforeground=MUTED, relief="flat", font=("TkDefaultFont", 11),
-                         highlightthickness=1, highlightbackground=FIELD, highlightcolor=ACCENT)
+        entry = tk.Entry(frame, textvariable=variable, bg=FIELD, fg=TEXT, width=16,
+                         insertbackground=TEXT, disabledbackground="#ece9df",
+                         disabledforeground=MUTED, relief="flat", font=self.fonts[0],
+                         highlightthickness=1, highlightbackground=BORDER,
+                         highlightcolor="#577037")
         entry.pack(side="left", fill="both", expand=True, padx=(0, 8), ipady=5)
         button = ttk.Button(frame, text=text, command=command)
         button.pack(side="right")
@@ -137,10 +188,10 @@ class Desktop:
 
     def refresh_controls(self):
         state = "disabled" if self.busy else "normal"
-        for widget in (self.url_entry, self.load_button, self.folder_entry, self.folder_button):
+        for widget in (self.url_entry, self.load_button, self.folder_entry, self.folder_button,
+                       *self.mode_buttons):
             widget.configure(state=state)
         ready = not self.busy and bool(self.loaded_url) and self.url.get().strip() == self.loaded_url
-        self.mode.configure(state="disabled" if self.busy else "readonly")
         available = ready and bool(self.primary_formats)
         self.download_button.configure(state="normal" if available else "disabled")
         self.video.configure(state="readonly" if available else "disabled")
@@ -316,6 +367,11 @@ if __name__ == "__main__":
         ]
         app.loaded(url, ({"title": "Exemplo"}, formats))
         assert app.mode.get() == VIDEO_AUDIO
+        root.geometry("770x535")
+        root.update()
+        button = app.download_button
+        assert button.winfo_rooty() + button.winfo_height() <= root.winfo_rooty() + root.winfo_height()
+        assert button.winfo_rootx() + button.winfo_width() <= root.winfo_rootx() + root.winfo_width()
         assert app.format_selector(False) == "best"
         app.video.current(1)
         assert app.format_selector(False) == "18"
