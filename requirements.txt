@@ -1,0 +1,2 @@
+yt-dlp[default]
+tabulate>=0.9,<1

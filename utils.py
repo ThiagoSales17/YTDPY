@@ -5,8 +5,6 @@ import yt_dlp
 from tabulate import tabulate
 from urllib.parse import urlparse
 
-ydl = yt_dlp.YoutubeDL()
-
 
 def validar_url(url):
     try:
@@ -19,18 +17,19 @@ def validar_url(url):
         return False
 
 
-def infos(url):
-    ydl_opts = {
-        "quiet": True,
-        "skip_download": True,
-        "no_warnings": True,
-    }
+def consultar_video(url):
+    with yt_dlp.YoutubeDL({"quiet": True, "noplaylist": True}) as downloader:
+        info = downloader.extract_info(url, download=False)
+    if not info or info.get("_type") in ("playlist", "multi_video"):
+        raise ValueError("Informe o link de um vídeo individual.")
+    return info, listar_formatos(info)
 
+
+def infos(url):
     try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-    except Exception as e:
-        print(f"Erro ao obter informações do vídeo: {e}")
+        info, formatos = consultar_video(url)
+    except Exception as erro:
+        print(f"Erro ao obter informações do vídeo: {erro}")
         return []
 
     # Metadados Básicos
@@ -43,13 +42,35 @@ def infos(url):
     max_res = f"{width}x{height}" if width and height else "N/A"
 
     # Converte duração em segundos para formato HH:MM:SS ou MM:SS
-    duracao_seg = info.get("duration", 0)
+    duracao_seg = info.get("duration") or 0
     duracao_formatada = time.strftime("%H:%M:%S", time.gmtime(duracao_seg))
     if duracao_formatada.startswith("00:"):
         duracao_formatada = duracao_formatada[3:]
 
+    tabela_formatos = [
+        [f[key] for key in ("format_id", "ext", "resolution", "type", "size")]
+        for f in formatos
+    ]
+
+    # Exibição dos Metadados
+    print("=" * 60)
+    print(f"TÍTULO:      {titulo}")
+    print(f"CANAL:       {canal}")
+    print(f"DURAÇÃO:     {duracao_formatada}")
+    print(f"RES. MÁXIMA: {max_res}")
+    print(f"THUMBNAIL:   {thumbnail}")
+    print("=" * 60)
+
+    # Exibição da Tabela de Qualidades
+    print("\n QUALIDADES E FORMATOS DISPONÍVEIS:")
+    headers = ["ID Formato", "Extensão", "Resolução", "Tipo", "Tamanho"]
+    print(tabulate(tabela_formatos, headers=headers, tablefmt="fancy_grid"))
+
+    return formatos
+
+
+def listar_formatos(info):
     # Filtragem e montagem da tabela de formatos
-    tabela_formatos = []
     formatos_filtrados = []
 
     for f in info.get("formats", []):
@@ -57,8 +78,8 @@ def infos(url):
         ext = f.get("ext")
         fmt_height = f.get("height")
         res = f.get("resolution") or (f"{fmt_height}p" if fmt_height else "N/A")
-        vcodec = f.get("vcodec")
-        acodec = f.get("acodec")
+        vcodec = f.get("vcodec") or "none"
+        acodec = f.get("acodec") or "none"
 
         # Calcula o tamanho aproximado em MB
         filesize = f.get("filesize") or f.get("filesize_approx")
@@ -84,23 +105,6 @@ def infos(url):
                 "url": f.get("url"),
             }
         )
-
-        # Adiciona a linha formatada para a tabela no terminal
-        tabela_formatos.append([format_id, ext, res, tipo, size_mb])
-
-    # Exibição dos Metadados
-    print("=" * 60)
-    print(f"TÍTULO:      {titulo}")
-    print(f"CANAL:       {canal}")
-    print(f"DURAÇÃO:     {duracao_formatada}")
-    print(f"RES. MÁXIMA: {max_res}")
-    print(f"THUMBNAIL:   {thumbnail}")
-    print("=" * 60)
-
-    # Exibição da Tabela de Qualidades
-    print("\n QUALIDADES E FORMATOS DISPONÍVEIS:")
-    headers = ["ID Formato", "Extensão", "Resolução", "Tipo", "Tamanho"]
-    print(tabulate(tabela_formatos, headers=headers, tablefmt="fancy_grid"))
 
     return formatos_filtrados
 
